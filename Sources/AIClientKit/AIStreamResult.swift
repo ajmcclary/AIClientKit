@@ -30,6 +30,15 @@ public struct AIStreamResult: Sendable {
 	/// Stable provider message identifier for content chunks when available.
 	/// Used by lightweight aggregators to separate whole-message chunks without affecting token deltas.
 	public let contentMessageID: String?
+	/// Cache reads the provider reported for the turn, or nil when it reported none.
+	/// Whether `promptTokens` already includes them is provider-specific.
+	public let cachedInputTokens: Int?
+	/// Cache writes the provider reported for the turn, or nil when it reported none.
+	public let cacheWriteTokens: Int?
+	/// The model the provider said served the turn, when it said.
+	public let reportedModel: String?
+	/// Per-model usage, when the provider breaks a turn down by model.
+	public let modelUsage: [AIStreamModelUsage]?
 
 	public init(
 		type: String,
@@ -49,7 +58,11 @@ public struct AIStreamResult: Sendable {
 		stopReason: String? = nil,
 		modelContextWindow: Int? = nil,
 		contextUsedTokens: Int? = nil,
-		contentMessageID: String? = nil
+		contentMessageID: String? = nil,
+		cachedInputTokens: Int? = nil,
+		cacheWriteTokens: Int? = nil,
+		reportedModel: String? = nil,
+		modelUsage: [AIStreamModelUsage]? = nil
 	) {
 		self.type = type
 		self.text = text
@@ -69,6 +82,27 @@ public struct AIStreamResult: Sendable {
 		self.modelContextWindow = modelContextWindow
 		self.contextUsedTokens = contextUsedTokens
 		self.contentMessageID = contentMessageID
+		self.cachedInputTokens = cachedInputTokens
+		self.cacheWriteTokens = cacheWriteTokens
+		self.reportedModel = reportedModel
+		self.modelUsage = modelUsage
+	}
+}
+
+/// One model's share of a turn's usage (for example, Claude's `modelUsage`).
+public struct AIStreamModelUsage: Sendable, Equatable {
+	public let model: String
+	public let inputTokens: Int
+	public let outputTokens: Int
+	public let cachedInputTokens: Int?
+	public let cacheWriteTokens: Int?
+
+	public init(model: String, inputTokens: Int, outputTokens: Int, cachedInputTokens: Int?, cacheWriteTokens: Int?) {
+		self.model = model
+		self.inputTokens = inputTokens
+		self.outputTokens = outputTokens
+		self.cachedInputTokens = cachedInputTokens
+		self.cacheWriteTokens = cacheWriteTokens
 	}
 }
 
