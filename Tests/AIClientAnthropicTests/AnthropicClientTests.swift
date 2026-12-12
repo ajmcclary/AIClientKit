@@ -79,6 +79,37 @@ final class AnthropicClientTests: XCTestCase {
 		XCTAssertNil(result.first?.promptTokens); XCTAssertEqual(result.last?.promptTokens, 11); XCTAssertEqual(result.last?.completionTokens, 9)
 	}
 
+	func testDeltaStopReasonReachesOnlyTheFinalEventAtStopOrEOF() async throws {
+		for ending in ["data: {\"type\":\"message_stop\"}\n\n", ""] {
+			let body = """
+			data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"partial"}}
+
+			data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":8192}}
+
+
+			""" + ending
+			let f = AnthropicFixture(body: body); defer { f.remove() }
+			let result = try await events(client(f), request())
+			XCTAssertEqual(result.compactMap(\.text), ["partial"])
+			XCTAssertTrue(result.dropLast().allSatisfy { $0.stopReason == nil })
+			XCTAssertEqual(result.last?.type, "message_stop")
+			XCTAssertEqual(result.last?.stopReason, "max_tokens")
+			XCTAssertEqual(result.last?.completionTokens, 8192)
+		}
+	}
+
+	func testCompletionAndFallbackPreserveProviderStopReason() async throws {
+		for reason in ["end_turn", "max_tokens"] {
+			let body = #"{"role":"assistant","content":[{"type":"text","text":"answer"}],"usage":{"input_tokens":11,"output_tokens":5},"stop_reason":"\#(reason)"}"#
+			let f = AnthropicFixture(body: body); defer { f.remove() }
+			let result = try await client(f).complete(request())
+			XCTAssertEqual(result.stopReason, reason)
+			let fallback = try await events(client(f), request(stream: false))
+			XCTAssertEqual(fallback.last?.type, "message_stop")
+			XCTAssertEqual(fallback.last?.stopReason, reason)
+		}
+	}
+
 	func testCleanEOFFinalizesOnceAndRejectsTrailingEventsAfterStop() async throws {
 		for body in ["data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"before\"}}\n\n", "data: {\"type\":\"message_stop\"}\n\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"late\"}}\n\n"] {
 			let f = AnthropicFixture(body: body); defer { f.remove() }

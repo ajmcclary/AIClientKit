@@ -103,7 +103,8 @@ public final class AnthropicClient: AIClientProviding, Sendable {
 					let result = try await self.performCompletion(request, session: session)
 					try Task.checkCancellation()
 					continuation.yield(.init(type: "content", text: result.text))
-					continuation.yield(.init(type: "message_stop", text: nil, promptTokens: result.promptTokens, completionTokens: result.completionTokens))
+					continuation.yield(.init(type: "message_stop", text: nil, promptTokens: result.promptTokens,
+					                         completionTokens: result.completionTokens, stopReason: result.stopReason))
 				} else {
 					// Service and non-Sendable SDK elements are created and consumed inside
 					// this single task; no unsafe handoff box or shared SDK instance is needed.
@@ -168,7 +169,8 @@ public final class AnthropicClient: AIClientProviding, Sendable {
 			}
 		}.joined()
 		return .init(text: text, promptTokens: response.usage.inputTokens,
-		             completionTokens: response.usage.outputTokens + (response.usage.thinkingTokens ?? 0))
+		             completionTokens: response.usage.outputTokens + (response.usage.thinkingTokens ?? 0),
+		             stopReason: response.stopReason)
 	}
 
 	/// The legacy streaming path deliberately uses fixed thinking/output budgets;
@@ -199,6 +201,7 @@ private struct AnthropicStreamProjection {
 	private var currentThinking = ""
 	private var promptTokens: Int?
 	private var completionTokens: Int?
+	private var stopReason: String?
 	mutating func receive(_ value: MessageStreamResponse) -> AIStreamResult? {
 		guard !stopped else { return nil }
 		if let usage = value.message?.usage ?? value.usage {
@@ -213,14 +216,18 @@ private struct AnthropicStreamProjection {
 			if value.delta?.type == "thinking_delta" { reasoning = value.delta?.thinking }
 		case .contentBlockStop:
 			if !currentThinking.isEmpty { reasoning = currentThinking; currentThinking = "" }
+		case .messageDelta:
+			if let reason = value.delta?.stopReason { stopReason = reason }
 		case .messageStop: stopped = true
 		default: break
 		}
 		return .init(type: value.type, text: value.contentBlock?.text ?? value.delta?.text, reasoning: reasoning,
-		             promptTokens: stopped ? promptTokens : nil, completionTokens: stopped ? completionTokens : nil)
+		             promptTokens: stopped ? promptTokens : nil, completionTokens: stopped ? completionTokens : nil,
+		             stopReason: stopped ? stopReason : nil)
 	}
 	mutating func finish() -> AIStreamResult? {
 		guard !stopped else { return nil }; stopped = true
-		return .init(type: "message_stop", text: nil, promptTokens: promptTokens, completionTokens: completionTokens)
+		return .init(type: "message_stop", text: nil, promptTokens: promptTokens, completionTokens: completionTokens,
+		             stopReason: stopReason)
 	}
 }
