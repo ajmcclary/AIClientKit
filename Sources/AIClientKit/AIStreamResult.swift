@@ -10,8 +10,8 @@ import Foundation
 /// 2. **Tool invocation**, from adapters that run tools: a `"tool_call"` names the
 ///    tool and its arguments, and a later `"tool_result"` carries the outcome. Match
 ///    the two with ``toolInvocationID``.
-/// 3. **Finish**: `"message_stop"` marks normal completion and carries ``stopReason``
-///    and usage when the adapter has them.
+/// 3. **Finish**: `"message_stop"` ends the response and carries ``stopReason`` and
+///    usage when the adapter has them.
 ///
 /// The type does not enforce these combinations. Text and reasoning can share an
 /// event, and usage can arrive with content as well as at the finish.

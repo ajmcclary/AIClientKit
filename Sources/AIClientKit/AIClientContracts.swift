@@ -98,9 +98,11 @@ public protocol AIClientProviding: Sendable {
     /// from iteration, which reports later transport and provider failures. Text
     /// received before an iteration error is partial.
     ///
-    /// Treat `"message_stop"` as the sign of normal completion. In this package's
-    /// clients, ``cancel(requestID:)`` ends iteration without an error, so a stream that
-    /// ends with no `"message_stop"` was cut short. Usage is optional even on success.
+    /// In this package's clients, ``cancel(requestID:)`` ends iteration without an error,
+    /// so treat a stream that ends with no `"message_stop"` as cut short. The converse
+    /// is weaker: `AnthropicClient` also emits `"message_stop"` when the response body
+    /// ends without one. Check ``AIStreamResult/stopReason`` when completeness matters.
+    /// Usage is optional even on success.
     func stream(_ request: AIRequest) async throws -> AsyncThrowingStream<AIStreamResult, Error>
     /// Runs a request and returns the whole answer.
     ///

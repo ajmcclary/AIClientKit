@@ -58,7 +58,7 @@ for try await event in events {
 For a live request, replace `events` with `try await client.stream(request)`.
 Include `.streaming` in the model descriptor's capabilities to get incremental
 text. A cancelled request can end without `message_stop` and without an error, so
-check `completed` before treating the text as whole.
+check `completed` before using the text, and `stopReason` to detect truncation.
 
 ## Provider products
 
