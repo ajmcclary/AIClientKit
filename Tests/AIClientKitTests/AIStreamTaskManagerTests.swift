@@ -76,4 +76,21 @@ final class AIStreamTaskManagerTests: XCTestCase {
         XCTAssertNil(next.2)
         XCTAssertFalse(next.3)
     }
+
+    func testFlushDistinguishesAbsentUsageFromExplicitZero() async {
+        let manager = AIStreamTaskManager()
+        let id = UUID()
+        await manager.createPartialBuffer(for: id)
+        _ = await manager.bufferChunk("Hello, ", for: id, chunkSizeThreshold: 100, timeThreshold: 100)
+        _ = await manager.bufferChunk("world", for: id, chunkSizeThreshold: 100, timeThreshold: 100)
+        let content = await manager.flushBuffer(for: id)
+        XCTAssertEqual(content.0, "Hello, world")
+        XCTAssertNil(content.2)
+
+        _ = await manager.bufferChunk("", for: id, chunkSizeThreshold: 100, timeThreshold: 100, completionTokens: 0)
+        let finish = await manager.flushBuffer(for: id)
+        XCTAssertEqual(finish.0, "")
+        XCTAssertEqual(finish.2, ChatTokenInfo(promptTokens: nil, completionTokens: 0))
+        XCTAssertTrue(finish.3, "A usage-only flush must be delivered even when every count is zero")
+    }
 }

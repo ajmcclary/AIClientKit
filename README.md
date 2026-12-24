@@ -18,6 +18,48 @@ Source lineage: RepoPrompt (`github.com/ajmcclary/RepoPrompt`), Apache-2.0.
 and late-registration cancellation. Its clock is injectable. Global cancellation
 also reaches streams whose provider task has not registered yet.
 
+## Stream results and usage
+
+Append text as it arrives, and keep the latest non-`nil` usage value instead of
+adding values: a provider can report usage only at the end or repeat a running
+total. `nil` means unreported; zero is a reported count. This example uses a local
+stream, so it needs no provider or credentials:
+
+```swift
+import AIClientKit
+
+let events = AsyncThrowingStream<AIStreamResult, Error> { continuation in
+    continuation.yield(AIStreamResult(type: "content", text: "Hello, "))
+    continuation.yield(AIStreamResult(type: "content", text: "world"))
+    continuation.yield(AIStreamResult(type: "message_stop", text: nil,
+        promptTokens: 12, completionTokens: 4, stopReason: "stop", cachedInputTokens: 0))
+    continuation.finish()
+}
+
+var text = ""
+var promptTokens: Int?, completionTokens: Int?
+var cachedInputTokens: Int?, cacheWriteTokens: Int?
+var completed = false
+for try await event in events {
+    text += event.text ?? ""
+    promptTokens = event.promptTokens ?? promptTokens
+    completionTokens = event.completionTokens ?? completionTokens
+    cachedInputTokens = event.cachedInputTokens ?? cachedInputTokens
+    cacheWriteTokens = event.cacheWriteTokens ?? cacheWriteTokens
+    if event.type == "message_stop" { completed = true }
+}
+
+// text == "Hello, world", completed == true
+// promptTokens == 12, completionTokens == 4
+// cachedInputTokens == 0   (reported as zero)
+// cacheWriteTokens == nil  (not reported)
+```
+
+For a live request, replace `events` with `try await client.stream(request)`.
+Include `.streaming` in the model descriptor's capabilities to get incremental
+text. A cancelled request can end without `message_stop` and without an error, so
+check `completed` before treating the text as whole.
+
 ## Provider products
 
 - `AIClientHTTP`: injectable Foundation HTTP transport and off-executor decoding.
